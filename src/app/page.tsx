@@ -1,15 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import GameChipRow from '@/components/search/GameChipRow';
 import SearchResults from '@/components/SearchResults';
-// TASK 3 — the chip catalog you need:
-// import { GAME_CHIPS } from '@/lib/games-catalog';
+import { SEARCH_INPUT_DEBOUNCE_MS } from '@/constants/search';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { GAME_CHIPS } from '@/lib/games-catalog';
 
 export default function SearchPage() {
   const [query, setQuery] = useState('');
+  const [selectedGameIds, setSelectedGameIds] = useState<string[]>([]);
 
-  // TASK 3 — hold the selected game ids here and pass them to <SearchResults />.
-  // const [selectedGameIds, setSelectedGameIds] = useState<string[]>([]);
+  // The input stays instant; only the value that reaches the network settles.
+  // Chips are not debounced — a click is deliberate.
+  const debouncedQuery = useDebouncedValue(query, SEARCH_INPUT_DEBOUNCE_MS);
+
+  const toggleGame = useCallback((gameId: string) => {
+    setSelectedGameIds((current) =>
+      current.includes(gameId) ? current.filter((id) => id !== gameId) : [...current, gameId],
+    );
+  }, []);
 
   return (
     <div className="flex flex-col gap-8">
@@ -31,9 +41,9 @@ export default function SearchPage() {
         className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm outline-none focus:border-zz-purple-light"
       />
 
-      {/* TASK 3 — render the game chips row here. */}
+      <GameChipRow chips={GAME_CHIPS} selectedIds={selectedGameIds} onToggle={toggleGame} />
 
-      <SearchResults query={query} />
+      <SearchResults query={debouncedQuery} gameIds={selectedGameIds} />
     </div>
   );
 }
