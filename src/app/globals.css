@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+:root {
+  --zz-purple: #662f88;
+  --zz-purple-light: #9b4cd1;
+  --zz-purple-bg: #fbf6fe;
+}
+
+@theme inline {
+  --color-zz-purple: var(--zz-purple);
+  --color-zz-purple-light: var(--zz-purple-light);
+  --color-zz-purple-bg: var(--zz-purple-bg);
+}
+
+body {
+  background: #ffffff;
+  color: #171717;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+.scrollbar-hide {
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
