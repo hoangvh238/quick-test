@@ -1,4 +1,121 @@
-# ZypZap — Frontend Live Exercise (40 minutes)
+# ZypZap search exercise
+
+Tasks 1, 2 and 3 are done. `pnpm test` gives 43 green (your 29 untouched, plus 14 I added),
+`pnpm type-check` and `pnpm build` are clean.
+
+If you only open one file, open `src/hooks/use-video-search.ts`. That's where the decisions
+that matter are. Things I considered and didn't do are in [NOTES.md](./NOTES.md).
+
+```bash
+pnpm install
+pnpm test
+pnpm dev      # http://localhost:3900
+```
+
+## Where things live
+
+```
+src/constants/search.ts          route, param names, limits, test ids, copy
+src/types/search.ts              SearchViewState
+src/lib/video-search-api.ts      url building, fetch, response validation
+src/lib/video-card-view-model.ts api row -> card props
+src/hooks/use-video-search.ts    the search lifecycle
+src/components/SearchResults.tsx renders a state, nothing else
+src/components/search/*          skeleton, grid, notices, pagination, chips
+```
+
+That's more files than this exercise needs, and I know it. The reason is that I split on
+what changes for different reasons. Copy and test ids move when product or QA say so, so
+they're data in one file and no component owns a string. The param names belong to your
+backend, so they're declared once. The fetching is a state machine, so it lives away from
+the markup and can be swapped for TanStack Query later without touching a component.
+
+One small thing that falls out of that: `SKELETON_COUNT` is derived from `pageSize` instead
+of being a second `6`. The placeholder grid has to be exactly as tall as the real one or
+the page jumps when data lands, and two separate constants drift the first time someone
+tunes the page size.
+
+## Four things I did differently from the obvious version
+
+**The states are a union, not a set of booleans.**
+
+The quick version is `isLoading` / `error` / `videos` with the JSX gated by `&&`. It passes
+your suite. It also sits one careless `&&` away from a spinner on top of stale results,
+and that only shows up on a slow connection, which means it ships. `SearchViewState` is a
+discriminated union instead, so two states at once doesn't compile, and the `switch` in
+`SearchResults` is exhaustive: add a state and TypeScript complains until it's rendered.
+
+**Page reset happens during render, not in an effect.**
+
+The instinct for "new query starts at page 1" is `useEffect(() => setPage(1), [query])`.
+That fires a request for the new query on the *old* page number, then a second one after
+the reset commits. Two round trips and a visible flash of the wrong page. So the page is
+stored together with the search it belongs to (`{ searchKey, page }`) and reset during
+render, which React re-runs before it commits anything. Your test pins this exactly:
+`expect(calls).toHaveLength(3)`.
+
+**Responses get matched back to the request that asked for them.**
+
+Each settled state carries its `requestId`. If it isn't the request the component currently
+wants, the view says `loading`. That plus an `AbortController` and a `cancelled` flag in the
+cleanup means a slow response for `"zel"` can't land on top of a fast one for `"zelda"`, and
+nothing writes after unmount. This is the one that survives a plain `isLoading` boolean and
+comes back as "the results don't match what I typed".
+
+**Nothing casts the response.**
+
+`Response.json()` is `any`, so I take the body as `unknown` and narrow it by hand. A cast
+would let an upstream change through the type system and blow up in render instead, which
+is the worse place to find out. Two calls in there I'd want to talk about:
+
+- `error` is an object on this route and a plain string on some of your others, so I read
+  both, and anything else falls back to safe copy. The user never sees `[object Object]`,
+  and never sees `TypeError: Failed to fetch` either.
+- A row with no `id` or `title` gets dropped rather than failing the request. Strict
+  parsing blanks the whole page because one record upstream was bad. Counts come from
+  `pagination.total` so the heading stays honest. I also intersect `hasMore` with
+  `page < totalPages`, because those two disagreeing is exactly how `Next` dead-ends on a
+  page that doesn't exist.
+
+Same idea in `parseThumbnailUrl`: it takes the first *usable* entry of an array rather than
+`[0]`. A leading blank entry is how that broken image ships.
+
+## Your questions
+
+**Did I read the tests and the API first?** Yes, all of it before writing anything. The
+object-vs-string `error` union and the `hasMore` / `totalPages` pairing came from reading,
+not from guessing.
+
+**Are the states exclusive?** Yes, and by the type rather than by me being careful.
+
+**`useEffect` hygiene.** One effect. Deps are the request identity plus inputs that are
+stable by value. Cleanup aborts and blocks the write. Nothing lands after unmount, no ref
+mutation during render, and nothing is pushed into an effect that could be worked out
+during render.
+
+**TypeScript.** No `any`, no `as` on network data, no non-null assertions, strict clean.
+
+**Would you want to review this diff?** I hope so. Small files, the risky parts (transport
+and mapping) have their own tests, and the reasoning that isn't obvious from the code is
+here instead of only in my head.
+
+## If this were real work
+
+I'd reach for TanStack Query rather than hand-rolling the hook. `keepPreviousData` alone
+would fix the one bit of UX I'm not happy with, which is that paging flashes skeletons
+instead of holding the previous page. I'd swap my hand-written parser for zod. I'd put the
+query and page in the URL so a search is shareable and survives a refresh. And I'd add two
+hook-level tests I didn't get to: one for unmounting mid-flight, one for an out-of-order
+response. The logic handles both, but nothing is holding it there.
+
+The debounce in `page.tsx` is deliberate, by the way. It belongs at the input because it's
+a property of someone typing, not of the data layer, and keeping it out of the hook is why
+the hook stays synchronous and testable without fake timers. Chips aren't debounced. A
+click is deliberate.
+
+---
+
+# The exercise brief (as provided)
 
 You are building the video search area of the ZypZap user app. The stack matches
 our production app: **Next.js 15 (App Router), React 19, TypeScript (strict),
