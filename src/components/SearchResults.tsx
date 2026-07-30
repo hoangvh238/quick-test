@@ -1,28 +1,81 @@
 'use client';
 
+import type { ReactElement } from 'react';
+import PaginationControls from '@/components/search/PaginationControls';
+import ResultsGrid from '@/components/search/ResultsGrid';
+import SearchErrorNotice from '@/components/search/SearchErrorNotice';
+import SearchNotice from '@/components/search/SearchNotice';
+import SkeletonGrid from '@/components/search/SkeletonGrid';
+import { SEARCH_COPY, SEARCH_TEST_ID } from '@/constants/search';
+import { useVideoSearch } from '@/hooks/use-video-search';
+
 export interface SearchResultsProps {
   /** Raw value from the search input — may be empty or whitespace-padded. */
   query: string;
-  /** TASK 3 — selected game ids, sent as one repeated `game_ids` param each. */
-  gameIds?: string[];
+  gameIds?: readonly string[];
 }
 
 /**
- * TASK 2 — implement this component.
- *
- * It owns the fetch against `GET /api/videos` and every UI state around it. The
- * required markup contract (test ids and exact copy) is in README.md, and it is
- * enforced by:
- *
- *   unit/search-results.states.unit.test.tsx      (task 2)
- *   unit/search-results.pagination.unit.test.tsx  (task 2, stretch)
- *
- * `src/components/VideoCard.tsx` is finished — use it as-is. You will need
- * `parseThumbnailUrl`, `formatTimeAgo`, and `resolveCreatorCard` from `src/lib`.
+ * A pure function of the state `useVideoSearch` returns, which is what makes
+ * the states exclusive by construction rather than by discipline.
  */
 export default function SearchResults({ query, gameIds }: SearchResultsProps) {
-  void query;
-  void gameIds;
+  const { state, retry, goToPreviousPage, goToNextPage } = useVideoSearch({ query, gameIds });
 
-  return <section className="w-full">{/* TODO */}</section>;
+  // Exhaustive: adding a state is a compile error until it is rendered here.
+  function renderState(): ReactElement {
+    switch (state.kind) {
+      case 'idle':
+        return <SearchNotice testId={SEARCH_TEST_ID.idleHint} message={SEARCH_COPY.idleHint} />;
+
+      case 'query-too-short':
+        return (
+          <SearchNotice
+            testId={SEARCH_TEST_ID.shortQueryHint}
+            message={SEARCH_COPY.shortQueryHint}
+          />
+        );
+
+      case 'loading':
+        return <SkeletonGrid />;
+
+      case 'error':
+        return <SearchErrorNotice message={state.message} onRetry={retry} />;
+
+      case 'empty':
+        return (
+          <SearchNotice
+            testId={SEARCH_TEST_ID.emptyResults}
+            message={SEARCH_COPY.emptyResults(state.query)}
+          />
+        );
+
+      case 'results':
+        return (
+          <div className="flex flex-col gap-6">
+            <h2
+              data-testid={SEARCH_TEST_ID.resultsHeading}
+              className="text-sm font-medium text-gray-700"
+            >
+              {/* Total across all pages, not the size of this page. */}
+              {SEARCH_COPY.resultsHeading(state.query, state.pagination.total)}
+            </h2>
+
+            <ResultsGrid videos={state.videos} />
+
+            <PaginationControls
+              pagination={state.pagination}
+              onPrevious={goToPreviousPage}
+              onNext={goToNextPage}
+            />
+          </div>
+        );
+    }
+  }
+
+  return (
+    <section className="w-full" aria-busy={state.kind === 'loading'}>
+      {renderState()}
+    </section>
+  );
 }
